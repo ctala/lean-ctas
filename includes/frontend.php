@@ -528,7 +528,7 @@ function shortcode( array|string $atts ): string {
         'term'      => 0,
         'category'  => 0,
         'optin'     => '',
-        'form'      => '',  // popup | fin_nota | otro (default)
+        'form'      => '',  // popup | fin_nota | pagina_suscripcion | otro (default)
         'variant'   => '',  // override; default = resolved from the current post
     ], $atts, 'lean_cta' );
 

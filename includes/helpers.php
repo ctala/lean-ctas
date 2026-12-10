@@ -358,7 +358,7 @@ function get_taxonomy_options(): array {
 ───────────────────────────────────────────── */
 
 /** Form ids an opt-in can report. Anything else becomes FORM_FALLBACK. */
-const FORMS         = [ 'popup', 'fin_nota', 'otro' ];
+const FORMS         = [ 'popup', 'fin_nota', 'pagina_suscripcion', 'otro' ];
 const FORM_FALLBACK = 'otro';
 /** Variant used when nothing matches (and outside single posts). */
 const VARIANT_FALLBACK = 'general';
