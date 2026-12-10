@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.0] - 2026-12-10
+
+### Added
+- **Signup attribution: form id + offer variant.** Every opt-in now reports which surface it came from and which offer the reader saw, so signups can be measured per form (change `captura-daily-shot`, repo `ctala/ecosistema-startup-team`). No visible change.
+  - `[lean_cta optin="1" form="popup|fin_nota"]`: new `form` attribute (anything else, or none, is `otro`) and optional `variant` override.
+  - The form carries `data-form` / `data-variant` and hidden `lc_form` / `lc_variant`; both the REST route and the no-JS `admin_post` route accept them, clamp them to the allowed values and forward them to the capture webhook as `form` and `variant`. The direct-to-Listmonk fallback still delivers the signup, without attribution.
+  - **Offer variants** (`optin_variants`): ordered list of `key | post_types | term_ids`; the first match is the variant of the current post, `general` otherwise and outside single posts. Resolved from the queried post only, so it is safe under full-page cache. Editable in Settings → Lean CTAs; source of truth is a versioned per-site script.
+  - `config/eco/optin.php`: idempotent `wp eval-file` script with Ecosistema Startup's variants (glosario, capital, ia). Touches only `optin_variants`.
+
 ## [2.7.2] - 2026-09-14
 
 ### Fixed

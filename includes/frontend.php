@@ -16,6 +16,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use function LeanCTAs\Helpers\get_plugin_settings;
+use function LeanCTAs\Helpers\normalize_form;
+use function LeanCTAs\Helpers\normalize_variant;
+use function LeanCTAs\Helpers\resolve_variant;
 use function LeanCTAs\Captcha\widget_html as captcha_widget_html;
 use function LeanCTAs\Captcha\script_src as captcha_script_src;
 
@@ -277,6 +280,10 @@ function render_optin( array $cta ): string {
     // pre-ticked consent is invalid under GDPR (Planet49) and hurts deliverability.
     $secondary_uuid  = esc_attr( $cta['optin_secondary_uuid'] ?? '' );
     $secondary_label = $cta['optin_secondary_label'] ?? '';
+    // Attribution: which surface this form is (popup, fin_nota, otro) and which
+    // offer variant the reader saw. Both travel with the signup to the webhook.
+    $form_id = esc_attr( normalize_form( (string) ( $cta['_form'] ?? '' ) ) );
+    $variant = esc_attr( normalize_variant( (string) ( $cta['_variant'] ?? resolve_variant() ) ) );
     // Unique per render so popup + after-post-content instances don't collide on element IDs.
     $uid         = esc_attr( wp_unique_id( 'lc' ) );
 
@@ -312,9 +319,13 @@ function render_optin( array $cta ): string {
         // Form state — renders even if $list_uuid is empty (graceful degradation).
         $html .= '<form class="lean-cta-optin-form" method="post" action="' . $action_url . '" novalidate'
                . ' data-list="' . $list_uuid . '"'
+               . ' data-form="' . $form_id . '"'
+               . ' data-variant="' . $variant . '"'
                . ' data-success="' . $success_msg . '">';
         $html .= '<input type="hidden" name="action" value="lc_subscribe">';
         $html .= '<input type="hidden" name="lc_list" value="' . $list_uuid . '">';
+        $html .= '<input type="hidden" name="lc_form" value="' . $form_id . '">';
+        $html .= '<input type="hidden" name="lc_variant" value="' . $variant . '">';
 
         // Honeypot: positioned off-screen so screen readers/bots see it but visual users don't.
         $html .= '<span aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">'
@@ -482,7 +493,7 @@ function print_styles(): void {
         token(f).then(function(cf){
             fetch(U,{method:'POST',headers:{'Content-Type':'application/json'},
                 body:JSON.stringify({email:em.value,list_uuid:L,hp:'',page_url:location.href,
-                    cf_turnstile_response:cf})})
+                    form:f.dataset.form||'',variant:f.dataset.variant||'',cf_turnstile_response:cf})})
             .then(function(r){return r.json()})
             .then(function(d){
                 var s=f.closest('.lean-cta-optin-state');
@@ -517,6 +528,8 @@ function shortcode( array|string $atts ): string {
         'term'      => 0,
         'category'  => 0,
         'optin'     => '',
+        'form'      => '',  // popup | fin_nota | otro (default)
+        'variant'   => '',  // override; default = resolved from the current post
     ], $atts, 'lean_cta' );
 
     $settings = get_plugin_settings();
@@ -530,6 +543,10 @@ function shortcode( array|string $atts ): string {
     if ( ! empty( $atts['optin'] ) ) {
         foreach ( $settings['ctas'] as $c ) {
             if ( ( $c['button_type'] ?? '' ) === 'optin_form' ) {
+                $c['_form'] = $atts['form'];
+                if ( '' !== $atts['variant'] ) {
+                    $c['_variant'] = $atts['variant'];
+                }
                 return render( $c );
             }
         }

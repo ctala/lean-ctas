@@ -247,6 +247,21 @@ function render_page(): void {
                         </p>
                     </td>
                 </tr>
+                <tr>
+                    <th scope="row"><?php esc_html_e( 'Opt-in offer variants', 'lean-ctas' ); ?></th>
+                    <td>
+                        <?php
+                        $variant_lines = array_map(
+                            static fn( array $v ): string => $v['key'] . ' | ' . implode( ',', $v['post_types'] ) . ' | ' . implode( ',', $v['term_ids'] ),
+                            $settings['optin_variants'] ?? []
+                        );
+                        ?>
+                        <textarea name="<?php echo esc_attr( OPTION_KEY ); ?>[optin_variants]" rows="5" style="width:480px;font-family:monospace"><?php echo esc_textarea( implode( "\n", $variant_lines ) ); ?></textarea>
+                        <p class="description">
+                            <?php esc_html_e( 'One per line: key | post_types | term_ids (comma-separated). Checked top to bottom; the first match is the variant of the post, "general" otherwise. The variant is sent with every signup. Source of truth: config/<site>/optin.php in the plugin repo.', 'lean-ctas' ); ?>
+                        </p>
+                    </td>
+                </tr>
             </table>
 
             <h2 style="margin-top:2em"><?php esc_html_e( 'Configured CTAs', 'lean-ctas' ); ?></h2>

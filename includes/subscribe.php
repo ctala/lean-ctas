@@ -57,6 +57,8 @@ use function LeanCTAs\Helpers\get_configured_optin_uuids;
 use function LeanCTAs\Helpers\parse_uuid_list;
 use function LeanCTAs\Helpers\get_ga_ids;
 use function LeanCTAs\Helpers\get_client_ip;
+use function LeanCTAs\Helpers\normalize_form;
+use function LeanCTAs\Helpers\normalize_variant;
 use function LeanCTAs\Captcha\is_configured as captcha_is_configured;
 use function LeanCTAs\Captcha\verify as captcha_verify;
 use const LeanCTAs\Captcha\FIELD_NAME as CAPTCHA_FIELD_NAME;
@@ -141,7 +143,13 @@ function handle_post(): void {
         return;
     }
 
-    $result = deliver_capture( $email, $uuids, $referer );
+    $result = deliver_capture(
+        $email,
+        $uuids,
+        $referer,
+        normalize_form( sanitize_text_field( wp_unslash( $_POST['lc_form'] ?? '' ) ) ),
+        normalize_variant( sanitize_text_field( wp_unslash( $_POST['lc_variant'] ?? '' ) ) )
+    );
 
     redirect_back( is_wp_error( $result ) ? 'err' : 'ok', $referer );
 }
@@ -202,6 +210,18 @@ function register_routes(): void {
                     'default'           => '',
                     'sanitize_callback' => 'esc_url_raw',
                 ],
+                'form' => [
+                    'required'          => false,
+                    'type'              => 'string',
+                    'default'           => '',
+                    'sanitize_callback' => 'sanitize_text_field',
+                ],
+                'variant' => [
+                    'required'          => false,
+                    'type'              => 'string',
+                    'default'           => '',
+                    'sanitize_callback' => 'sanitize_text_field',
+                ],
                 'cf_turnstile_response' => [
                     'required'          => false,
                     'type'              => 'string',
@@ -256,7 +276,13 @@ function rest_subscribe( \WP_REST_Request $request ): \WP_REST_Response|\WP_Erro
     }
 
     $page_url = esc_url_raw( (string) $request->get_param( 'page_url' ) );
-    $result   = deliver_capture( $email, $uuids, $page_url );
+    $result   = deliver_capture(
+        $email,
+        $uuids,
+        $page_url,
+        normalize_form( (string) $request->get_param( 'form' ) ),
+        normalize_variant( (string) $request->get_param( 'variant' ) )
+    );
 
     if ( is_wp_error( $result ) ) {
         return new \WP_Error( 'subscribe_error', $result->get_error_message(), [ 'status' => 500 ] );
@@ -317,9 +343,11 @@ function is_rate_limited(): bool {
  * @param string        $email    Subscriber email.
  * @param array<string> $uuids    Listmonk list UUIDs.
  * @param string        $page_url Page where the form was submitted (for GA4/tagging).
+ * @param string        $form     Form id (popup | fin_nota | otro), already normalized.
+ * @param string        $variant  Offer variant shown, already normalized.
  * @return true|\WP_Error
  */
-function deliver_capture( string $email, array $uuids, string $page_url = '' ): true|\WP_Error {
+function deliver_capture( string $email, array $uuids, string $page_url = '', string $form = 'otro', string $variant = 'general' ): true|\WP_Error {
     $settings    = get_plugin_settings();
     $webhook_url = $settings['capture_webhook_url'] ?? '';
 
@@ -334,6 +362,8 @@ function deliver_capture( string $email, array $uuids, string $page_url = '' ): 
                     'email'      => $email,
                     'list_uuids' => array_values( $uuids ),
                     'page_url'   => $page_url,
+                    'form'       => $form,
+                    'variant'    => $variant,
                     'client_id'  => $ga['client_id'],
                     'session_id' => $ga['session_id'],
                 ] ),
