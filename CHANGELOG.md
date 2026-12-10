@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.0] - 2026-12-10
+
+### Added
+- **Sitewide opt-in notice (popup) in the plugin** (`includes/popup.php`), replacing eco's `popup-daily-shot.php` mu-plugin. No overlay: bottom sheet capped at 35% of the viewport on mobile, corner card on desktop; 44×44 px close button and Esc; `role="region"` with an accessible name; focus is never moved. Opens when the reader passes an invisible marker placed at `optin_popup.threshold`% of the post's paragraphs (IntersectionObserver, no scroll listener), or on exit intent on desktop (fine pointer, ≥ 1024 px). Never on a timer, never on mobile outside posts, never on pages that already render a `pagina_suscripcion` form. Showing it writes nothing: closing sets `lc_ds_cerrado` (7 days) and any successful signup sets `lc_ds_suscrito` (365 days). Inline script ~1.2 KB, no third-party requests.
+- **End-of-post block** printed on a configurable theme hook (`optin_end.hook`, `post_types`) with `form="fin_nota"`, replacing GP Element 55568.
+- **Offer copy per variant** (`optin_texts`): title and text of the page's variant on the popup and the end block, falling back to `general`; shared button label, social-proof line under the button, Navegando checkbox label and email placeholder (`optin_common`).
+- All of it is off by default and set by `config/eco/optin.php`. Keys the settings screen does not post are preserved when the screen is saved.
+
+## [2.8.1] - 2026-12-10
+
+### Added
+- Form id `pagina_suscripcion` for the dedicated subscription pages (`/suscribete/`, `/newsletter/` on eco), which move from Forminator to `[lean_cta optin="1" form="pagina_suscripcion"]`.
+
+## [2.8.0] - 2026-12-10
+
+### Added
+- **Signup attribution: form id + offer variant.** Every opt-in now reports which surface it came from and which offer the reader saw, so signups can be measured per form (change `captura-daily-shot`, repo `ctala/ecosistema-startup-team`). No visible change.
+  - `[lean_cta optin="1" form="popup|fin_nota"]`: new `form` attribute (anything else, or none, is `otro`) and optional `variant` override.
+  - The form carries `data-form` / `data-variant` and hidden `lc_form` / `lc_variant`; both the REST route and the no-JS `admin_post` route accept them, clamp them to the allowed values and forward them to the capture webhook as `form` and `variant`. The direct-to-Listmonk fallback still delivers the signup, without attribution.
+  - **Offer variants** (`optin_variants`): ordered list of `key | post_types | term_ids`; the first match is the variant of the current post, `general` otherwise and outside single posts. Resolved from the queried post only, so it is safe under full-page cache. Editable in Settings → Lean CTAs; source of truth is a versioned per-site script.
+  - `config/eco/optin.php`: idempotent `wp eval-file` script with Ecosistema Startup's variants (glosario, capital, ia). Touches only `optin_variants`.
+
+## [2.7.2] - 2026-09-14
+
+### Fixed
+- **Empty 65 px band in every opt-in form (regression from 2.7.1)**: the `min-height:65px` reservation assumed a visible widget, but eco's Turnstile widget runs in Cloudflare's **invisible** mode and renders 0 px tall, so production showed a blank band above the email field (in-content CTA and popup). Staging didn't show it because Cloudflare's always-passes test sitekey `1x00000000000000000000AA` is a *visible* widget. Reservation removed; test invisible-mode sites with `1x00000000000000000000BB` (always passes, invisible).
+
+## [2.7.1] - 2026-09-14
+
+### Fixed
+- **Turnstile no longer runs on every page view (INP regression from 2.7.0)**: 2.7.0 printed Cloudflare's `api.js` in `<head>` and rendered one widget per opt-in form on page load (2 on eco's articles and home: the in-content CTA and the sitewide popup), so the managed challenge ran for every visitor — including the vast majority who never touch a form. On Android, Chrome keeps cross-origin iframes in the page's renderer process, so the challenge work runs on the page's main thread and taps anywhere on the page wait behind it. Search Console flagged ecosistemastartup.com for "INP issue: longer than 200 ms (mobile)" in Sep 2026.
+  - Lab evidence (production article, Pixel 5 emulation, CPU 8x, cross-origin iframes in-process, taps every ~1 s for 25 s, 2 runs per variant): with Turnstile 5–6 taps ≥200 ms per run (worst 848 / 1,344 ms); blocking only `challenges.cloudflare.com` → 0 taps ≥200 ms (worst 80 / 168 ms); blocking only the Meta Pixel → still 6 per run. **Caveat:** under automation Turnstile never issued a token and kept retrying (43 requests in 40 s), so the lab overstates the per-visit cost; what a real visitor pays is the challenge running during the first seconds of the page.
+  - `api.js` is now injected with `?render=explicit` on the first `pointerdown`/`focusin` inside an opt-in form, and the widget is rendered into that form only (`turnstile.render`).
+  - Submit waits for that form's token (max 20 s, then the usual error message), so autofill + instant submit still sends a valid token.
+  - The widget container reserves its height (`min-height:65px`) so rendering it later doesn't shift the form (CLS).
+  - Backend unchanged: `verify()` still fails closed on both submission paths.
+- `Captcha\script_tag()` replaced by `Captcha\script_src()` (URL only — the frontend JS decides when to load it).
+
 ## [2.7.0] - 2026-08-14
 
 ### Added

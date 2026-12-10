@@ -37,6 +37,18 @@ function defaults(): array {
         'captcha_site_key'       => '',
         'captcha_secret_key'     => '',
         'ctas'                   => [],
+        // Opt-in offer variants, checked in order; first match wins, 'general' otherwise.
+        // Each: ['key' => 'capital', 'post_types' => ['glosario'], 'term_ids' => [853, 876]].
+        'optin_variants'         => [],
+        // Paso 1 (2.9.0). Written by config/<site>/optin.php; all off by default.
+        // Offer copy per variant key ('general' is the fallback): ['title' => '', 'text' => ''].
+        'optin_texts'            => [],
+        // Copy shared by every opt-in form; empty = keep the CTA's own value.
+        'optin_common'           => [ 'button_label' => '', 'proof' => '', 'secondary_label' => '', 'placeholder' => '' ],
+        // Sitewide notice (popup) printed in wp_footer.
+        'optin_popup'            => [ 'enabled' => false, 'threshold' => 50, 'days_closed' => 7, 'days_subscribed' => 365 ],
+        // End-of-post block: theme hook ('' = off) and the post types that get it.
+        'optin_end'              => [ 'hook' => '', 'post_types' => [ 'post' ] ],
     ];
 }
 
@@ -114,6 +126,15 @@ function sanitize( mixed $input ): array {
     }
     if ( empty( $clean['post_types'] ) ) {
         $clean['post_types'] = [ 'post' ];
+    }
+
+    $clean['optin_variants'] = sanitize_variants( $input['optin_variants'] ?? [] );
+
+    // Keys the settings screen does not post: keep the stored value so saving
+    // the screen never wipes what config/<site>/optin.php wrote.
+    $stored = get_option( \LeanCTAs\OPTION_KEY, [] );
+    foreach ( [ 'optin_texts', 'optin_common', 'optin_popup', 'optin_end' ] as $k ) {
+        $clean[ $k ] = sanitize_optin_key( $k, array_key_exists( $k, $input ) ? $input[ $k ] : ( $stored[ $k ] ?? null ) );
     }
 
     // CTAs.
@@ -347,3 +368,207 @@ function get_taxonomy_options(): array {
 
     return $options;
 }
+
+/* ─────────────────────────────────────────────
+   Opt-in attribution: form id + offer variant
+───────────────────────────────────────────── */
+
+/** Form ids an opt-in can report. Anything else becomes FORM_FALLBACK. */
+const FORMS         = [ 'popup', 'fin_nota', 'pagina_suscripcion', 'otro' ];
+const FORM_FALLBACK = 'otro';
+/** Variant used when nothing matches (and outside single posts). */
+const VARIANT_FALLBACK = 'general';
+
+/**
+ * Sanitize the ordered list of offer variants.
+ *
+ * Accepts either rows (['key'=>…, 'post_types'=>…, 'term_ids'=>…]) or the
+ * admin textarea format "key | post_type,… | term_id,…" one per line.
+ *
+ * @param mixed $raw Raw value.
+ * @return array<int, array{key: string, post_types: string[], term_ids: int[]}>
+ */
+function sanitize_variants( mixed $raw ): array {
+    if ( is_string( $raw ) ) {
+        $rows = [];
+        foreach ( preg_split( '/\R/', $raw ) as $line ) {
+            $parts = array_map( 'trim', explode( '|', $line ) );
+            if ( '' === ( $parts[0] ?? '' ) ) {
+                continue;
+            }
+            $rows[] = [
+                'key'        => $parts[0],
+                'post_types' => explode( ',', $parts[1] ?? '' ),
+                'term_ids'   => explode( ',', $parts[2] ?? '' ),
+            ];
+        }
+        $raw = $rows;
+    }
+
+    $clean = [];
+    $seen  = [];
+    foreach ( is_array( $raw ) ? $raw : [] as $row ) {
+        if ( ! is_array( $row ) ) {
+            continue;
+        }
+        $key = sanitize_key( (string) ( $row['key'] ?? '' ) );
+        if ( '' === $key || VARIANT_FALLBACK === $key || isset( $seen[ $key ] ) ) {
+            continue;
+        }
+        $seen[ $key ] = true;
+        $clean[]      = [
+            'key'        => $key,
+            'post_types' => array_values( array_filter( array_map( 'sanitize_key', (array) ( $row['post_types'] ?? [] ) ) ) ),
+            'term_ids'   => array_values( array_filter( array_map( 'intval', (array) ( $row['term_ids'] ?? [] ) ) ) ),
+        ];
+    }
+
+    return $clean;
+}
+
+/**
+ * Variant keys that are valid on this site (configured ones + fallback).
+ *
+ * @return string[]
+ */
+function variant_keys(): array {
+    $keys = array_column( get_plugin_settings()['optin_variants'], 'key' );
+    $keys[] = VARIANT_FALLBACK;
+    return $keys;
+}
+
+/** Clamp a submitted form id to the closed list. */
+function normalize_form( string $form ): string {
+    $form = sanitize_key( $form );
+    return in_array( $form, FORMS, true ) ? $form : FORM_FALLBACK;
+}
+
+/** Clamp a submitted variant to the configured keys. */
+function normalize_variant( string $variant ): string {
+    $variant = sanitize_key( $variant );
+    return in_array( $variant, variant_keys(), true ) ? $variant : VARIANT_FALLBACK;
+}
+
+/**
+ * Offer variant for the page being rendered.
+ *
+ * Depends only on the URL (queried post), so it is safe under full-page
+ * cache. Outside single posts it is always the fallback. Works from
+ * the_content, theme hooks and wp_footer alike.
+ */
+function resolve_variant(): string {
+    static $memo = null;
+    if ( null !== $memo ) {
+        return $memo;
+    }
+
+    $memo    = VARIANT_FALLBACK;
+    $post_id = is_singular() ? (int) get_queried_object_id() : 0;
+    if ( ! $post_id ) {
+        return $memo;
+    }
+
+    $type = (string) get_post_type( $post_id );
+    $tags = null;
+
+    foreach ( get_plugin_settings()['optin_variants'] as $v ) {
+        if ( in_array( $type, $v['post_types'], true ) ) {
+            return $memo = $v['key'];
+        }
+        if ( $v['term_ids'] ) {
+            if ( null === $tags ) {
+                // All taxonomies of the post (term ids are unique site-wide).
+                // get_the_terms() reads the term cache primed by the main query.
+                $tags = [];
+                foreach ( get_object_taxonomies( $type ) as $tax ) {
+                    $terms = get_the_terms( $post_id, $tax );
+                    if ( is_array( $terms ) ) {
+                        $tags = array_merge( $tags, array_map( 'intval', wp_list_pluck( $terms, 'term_id' ) ) );
+                    }
+                }
+            }
+            if ( array_intersect( $v['term_ids'], $tags ) ) {
+                return $memo = $v['key'];
+            }
+        }
+    }
+
+    return $memo;
+}
+
+/**
+ * Sanitize one of the paso-1 opt-in keys (texts, common copy, popup, end block).
+ *
+ * @param string $key   Setting key.
+ * @param mixed  $value Raw value.
+ * @return array<string, mixed>
+ */
+function sanitize_optin_key( string $key, mixed $value ): array {
+    $value = is_array( $value ) ? $value : [];
+    $def   = defaults()[ $key ];
+
+    switch ( $key ) {
+        case 'optin_texts':
+            $out = [];
+            foreach ( $value as $variant => $t ) {
+                $variant = sanitize_key( (string) $variant );
+                if ( '' !== $variant && is_array( $t ) ) {
+                    $out[ $variant ] = [
+                        'title' => sanitize_text_field( $t['title'] ?? '' ),
+                        'text'  => sanitize_text_field( $t['text'] ?? '' ),
+                    ];
+                }
+            }
+            return $out;
+        case 'optin_common':
+            $out = [];
+            foreach ( array_keys( $def ) as $k ) {
+                $out[ $k ] = sanitize_text_field( (string) ( $value[ $k ] ?? '' ) );
+            }
+            return $out;
+        case 'optin_popup':
+            return [
+                'enabled'         => ! empty( $value['enabled'] ),
+                'threshold'       => min( 95, max( 5, (int) ( $value['threshold'] ?? $def['threshold'] ) ) ),
+                'days_closed'     => max( 1, (int) ( $value['days_closed'] ?? $def['days_closed'] ) ),
+                'days_subscribed' => max( 1, (int) ( $value['days_subscribed'] ?? $def['days_subscribed'] ) ),
+            ];
+        case 'optin_end':
+            $types = array_values( array_filter( array_map( 'sanitize_key', (array) ( $value['post_types'] ?? $def['post_types'] ) ) ) );
+            return [
+                'hook'       => preg_replace( '/[^a-z0-9_]/', '', strtolower( (string) ( $value['hook'] ?? '' ) ) ),
+                'post_types' => $types ?: $def['post_types'],
+            ];
+    }
+    return $def;
+}
+
+/**
+ * Copy for an opt-in form: title/text of the variant (popup and end block
+ * only, falling back to 'general') plus the common overrides.
+ *
+ * @return array{title: string, text: string, button_label: string, proof: string, secondary_label: string}
+ */
+function optin_copy( string $form, string $variant ): array {
+    $s     = get_plugin_settings();
+    $texts = $s['optin_texts'];
+    $t     = in_array( $form, [ 'popup', 'fin_nota' ], true )
+        ? ( $texts[ $variant ] ?? $texts[ VARIANT_FALLBACK ] ?? [] )
+        : [];
+    return [ 'title' => $t['title'] ?? '', 'text' => $t['text'] ?? '' ] + wp_parse_args( $s['optin_common'], defaults()['optin_common'] );
+}
+
+/**
+ * Forms rendered on this request (lets the popup stay away from pages that
+ * already show the subscription form).
+ *
+ * @return string[]
+ */
+function rendered_forms( string $add = '' ): array {
+    static $forms = [];
+    if ( '' !== $add ) {
+        $forms[] = $add;
+    }
+    return $forms;
+}
+

@@ -25,3 +25,4 @@ vendor/
 
 # Build artifacts
 *.zip
+_prod-snapshot/

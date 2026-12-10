@@ -16,9 +16,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use function LeanCTAs\Helpers\get_plugin_settings;
-use function LeanCTAs\Captcha\is_configured as captcha_is_configured;
+use function LeanCTAs\Helpers\normalize_form;
+use function LeanCTAs\Helpers\normalize_variant;
+use function LeanCTAs\Helpers\resolve_variant;
+use function LeanCTAs\Helpers\optin_copy;
+use function LeanCTAs\Helpers\rendered_forms;
 use function LeanCTAs\Captcha\widget_html as captcha_widget_html;
-use function LeanCTAs\Captcha\script_tag as captcha_script_tag;
+use function LeanCTAs\Captcha\script_src as captcha_script_src;
 
 // Priority 1001: must run AFTER leanautolinks (priority 999) which replaces
 // content with its pre-cached version. Running before it would lose the CTA.
@@ -269,15 +273,23 @@ function render( array $cta ): string {
 function render_optin( array $cta ): string {
     $settings    = get_plugin_settings();
     $accent      = esc_attr( $cta['accent_color'] ?: ( $settings['default_color'] ?? '#FF6B35' ) );
-    $title       = esc_html( $cta['title'] ?? '' );
-    $text        = esc_html( $cta['text'] ?? '' );
-    $label       = esc_html( $cta['button_label'] ?: __( 'Subscribe', 'lean-ctas' ) );
+    // Attribution: which surface this form is (popup, fin_nota, pagina_suscripcion, otro)
+    // and which offer variant the reader saw. Both travel with the signup to the webhook.
+    $form_raw    = normalize_form( (string) ( $cta['_form'] ?? '' ) );
+    $variant_raw = normalize_variant( (string) ( $cta['_variant'] ?? resolve_variant() ) );
+    rendered_forms( $form_raw );
+    $copy        = optin_copy( $form_raw, $variant_raw );
+    $title       = esc_html( $copy['title'] ?: ( $cta['title'] ?? '' ) );
+    $text        = esc_html( $copy['text'] ?: ( $cta['text'] ?? '' ) );
+    $label       = esc_html( $copy['button_label'] ?: ( $cta['button_label'] ?: __( 'Subscribe', 'lean-ctas' ) ) );
     $list_uuid   = esc_attr( $cta['optin_list_uuid'] ?? '' );  // may be "uuid1,uuid2" — handler splits it.
     $success_msg = esc_html( $cta['optin_success_msg'] ?: __( 'Check your email to confirm your subscription.', 'lean-ctas' ) );
     // Optional cross-sell checkbox (secondary list). ALWAYS unchecked by default:
     // pre-ticked consent is invalid under GDPR (Planet49) and hurts deliverability.
     $secondary_uuid  = esc_attr( $cta['optin_secondary_uuid'] ?? '' );
-    $secondary_label = $cta['optin_secondary_label'] ?? '';
+    $secondary_label = $copy['secondary_label'] ?: ( $cta['optin_secondary_label'] ?? '' );
+    $form_id = esc_attr( $form_raw );
+    $variant = esc_attr( $variant_raw );
     // Unique per render so popup + after-post-content instances don't collide on element IDs.
     $uid         = esc_attr( wp_unique_id( 'lc' ) );
 
@@ -313,9 +325,13 @@ function render_optin( array $cta ): string {
         // Form state — renders even if $list_uuid is empty (graceful degradation).
         $html .= '<form class="lean-cta-optin-form" method="post" action="' . $action_url . '" novalidate'
                . ' data-list="' . $list_uuid . '"'
+               . ' data-form="' . $form_id . '"'
+               . ' data-variant="' . $variant . '"'
                . ' data-success="' . $success_msg . '">';
         $html .= '<input type="hidden" name="action" value="lc_subscribe">';
         $html .= '<input type="hidden" name="lc_list" value="' . $list_uuid . '">';
+        $html .= '<input type="hidden" name="lc_form" value="' . $form_id . '">';
+        $html .= '<input type="hidden" name="lc_variant" value="' . $variant . '">';
 
         // Honeypot: positioned off-screen so screen readers/bots see it but visual users don't.
         $html .= '<span aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">'
@@ -334,11 +350,14 @@ function render_optin( array $cta ): string {
                . esc_html__( 'Email address', 'lean-ctas' )
                . '</label>';
         $html .= '<input type="email" id="lc_email_' . $uid . '" name="lc_email"'
-               . ' placeholder="' . esc_attr__( 'your@email.com', 'lean-ctas' ) . '"'
+               . ' placeholder="' . esc_attr( $copy['placeholder'] ?: __( 'your@email.com', 'lean-ctas' ) ) . '"'
                . ' aria-label="' . esc_attr__( 'Email address', 'lean-ctas' ) . '"'
                . ' required autocomplete="email">';
         $html .= '<button type="submit" class="lean-cta-btn">' . $label . '</button>';
         $html .= '</div>';
+        if ( $copy['proof'] ) {
+            $html .= '<p class="lean-cta-optin-proof">' . esc_html( $copy['proof'] ) . '</p>';
+        }
 
         if ( $secondary_uuid && $secondary_label ) {
             $html .= '<label class="lean-cta-optin-secondary" for="lc_sec_' . $uid . '">'
@@ -409,28 +428,69 @@ function print_styles(): void {
     .lean-cta-optin-secondary{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;font-size:.85em;color:var(--lean-text);cursor:pointer;line-height:1.4}
     .lean-cta-optin-secondary input[type=checkbox]{margin-top:2px;accent-color:var(--lean-accent);cursor:pointer}
     .lean-cta-optin-success{margin:0;font-weight:600;color:var(--lean-title);font-size:.95em}
+    .lean-cta-optin-proof{margin:6px 0 0;font-size:.78em;color:var(--lean-text)}
     .lean-cta-optin-error{margin:6px 0 0;font-size:.85em;color:#c00}
     .screen-reader-text{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
     @media(max-width:600px){.lean-cta-btn{display:block;text-align:center}.lean-cta-optin-row{flex-direction:column}.lean-cta-optin-row .lean-cta-btn{width:100%}}
     </style>
     <script>document.addEventListener('DOMContentLoaded',function(){var b=getComputedStyle(document.body).backgroundColor,m=b.match(/\d+/g);if(m&&m.length>=3){var l=(.299*m[0]+.587*m[1]+.114*m[2]);if(l<128)document.querySelectorAll('.lean-cta-block').forEach(function(e){e.classList.add('lean-cta-dark')})}})</script>
     <?php
-    // Turnstile: only loaded when configured (see Captcha\is_configured()) — no
-    // request to challenges.cloudflare.com happens on installs without keys.
-    if ( $has_optin && captcha_is_configured() ) {
-        echo captcha_script_tag(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- own trusted markup, no user input.
-    }
-    ?>
-
-    <?php
     // Progressive-enhancement JS for optin forms — only injected when needed.
     // Intercepts submit, posts to REST, swaps form for success message without reload.
     // Falls back to normal POST if JS is disabled or fetch fails.
+    //
+    // Turnstile (when configured) is NOT loaded with the page. Up to 2.7.0 api.js
+    // rendered every widget on load, so the challenge ran on every page view; on
+    // Android the cross-origin iframe shares the page's main thread and any tap
+    // waited behind it (Search Console INP > 200 ms, Sep 2026). api.js is now
+    // injected on the first pointerdown/focus inside an opt-in form, and submit
+    // waits for that form's token. No request to challenges.cloudflare.com
+    // happens until then (or ever, on installs without keys).
     if ( $has_optin ) :
     ?>
     <script>
     (function(){
-    var U=<?php echo wp_json_encode( $rest_url ); ?>;
+    var U=<?php echo wp_json_encode( $rest_url ); ?>,
+        TS=<?php echo wp_json_encode( captcha_script_src() ); ?>,
+        tsP=null;
+    function tsLoad(){
+        if(!tsP)tsP=new Promise(function(ok,ko){
+            window.leanCtasTurnstileLoaded=function(){ok(window.turnstile)};
+            var s=document.createElement('script');
+            s.src=TS+'?render=explicit&onload=leanCtasTurnstileLoaded';
+            s.onerror=function(){tsP=null;ko()};
+            document.head.appendChild(s);
+        });
+        return tsP;
+    }
+    // Per-form widget state: id once rendered, latest token, submits waiting for one.
+    function ts(f){return f._lcTs||(f._lcTs={id:null,busy:false,tok:'',wait:[]})}
+    function arm(f){
+        var st=ts(f),box=f.querySelector('.cf-turnstile');
+        if(!TS||!box||st.id!==null||st.busy)return;
+        st.busy=true;
+        tsLoad().then(function(t){
+            st.id=t.render(box,{sitekey:box.getAttribute('data-sitekey'),theme:box.getAttribute('data-theme')||'auto',
+                callback:function(k){st.tok=k;var w=st.wait;st.wait=[];w.forEach(function(r){r(k)})},
+                'expired-callback':function(){st.tok=''}});
+        },function(){st.busy=false});
+    }
+    // Resolves with the form's token ('' when Turnstile isn't configured); rejects after 20 s.
+    function token(f){
+        var st=ts(f);
+        if(!TS||!f.querySelector('.cf-turnstile'))return Promise.resolve('');
+        if(st.tok)return Promise.resolve(st.tok);
+        arm(f);
+        return new Promise(function(ok,ko){st.wait.push(ok);setTimeout(ko,20000)});
+    }
+    function intent(e){var f=e.target.closest&&e.target.closest('.lean-cta-optin-form');if(f)arm(f)}
+    if(TS){document.addEventListener('pointerdown',intent,{passive:true});document.addEventListener('focusin',intent)}
+    function fail(f,btn){
+        btn.disabled=false;var err=f.querySelector('.lean-cta-optin-error');
+        if(err)err.style.display='';else{var p=document.createElement('p');
+        p.className='lean-cta-optin-error';p.setAttribute('role','alert');
+        p.textContent='Something went wrong. Please try again.';f.appendChild(p);}
+    }
     document.addEventListener('submit',function(e){
         var f=e.target;
         if(!f.classList.contains('lean-cta-optin-form'))return;
@@ -439,26 +499,23 @@ function print_styles(): void {
         if(!em||!em.value)return;
         var L=f.dataset.list,sec=f.querySelector('[name=lc_secondary]');
         if(sec&&sec.checked)L+=','+sec.value;
-        // Turnstile (when configured) injects this hidden field itself; '' when absent.
-        var cf=f.querySelector('[name="cf-turnstile-response"]');
         btn.disabled=true;
-        fetch(U,{method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({email:em.value,list_uuid:L,hp:'',page_url:location.href,
-                cf_turnstile_response:cf?cf.value:''})})
-        .then(function(r){return r.json()})
-        .then(function(d){
-            var s=f.closest('.lean-cta-optin-state');
-            if(d.success&&s){s.innerHTML='<p class="lean-cta-optin-success" role="status">'+
-                (f.dataset.success||'Check your email to confirm.')+
-            '</p>';
-            // Notify listeners (e.g. the sitewide popup auto-closes on this).
-            document.dispatchEvent(new CustomEvent('leanctas:subscribed',{detail:{list:f.dataset.list}}));
-            }else{btn.disabled=false;var err=f.querySelector('.lean-cta-optin-error');
-            if(err)err.style.display='';else{var p=document.createElement('p');
-            p.className='lean-cta-optin-error';p.setAttribute('role','alert');
-            p.textContent='Something went wrong. Please try again.';f.appendChild(p);}}
-        })
-        .catch(function(){btn.disabled=false;f.submit()});
+        token(f).then(function(cf){
+            fetch(U,{method:'POST',headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({email:em.value,list_uuid:L,hp:'',page_url:location.href,
+                    form:f.dataset.form||'',variant:f.dataset.variant||'',cf_turnstile_response:cf})})
+            .then(function(r){return r.json()})
+            .then(function(d){
+                var s=f.closest('.lean-cta-optin-state');
+                if(d.success&&s){s.innerHTML='<p class="lean-cta-optin-success" role="status">'+
+                    (f.dataset.success||'Check your email to confirm.')+
+                '</p>';
+                // Notify listeners (e.g. the sitewide popup auto-closes on this).
+                document.dispatchEvent(new CustomEvent('leanctas:subscribed',{detail:{list:f.dataset.list}}));
+                }else{fail(f,btn)}
+            })
+            .catch(function(){btn.disabled=false;f.submit()});
+        },function(){fail(f,btn)});
     });
     })();
     </script>
@@ -481,6 +538,8 @@ function shortcode( array|string $atts ): string {
         'term'      => 0,
         'category'  => 0,
         'optin'     => '',
+        'form'      => '',  // popup | fin_nota | pagina_suscripcion | otro (default)
+        'variant'   => '',  // override; default = resolved from the current post
     ], $atts, 'lean_cta' );
 
     $settings = get_plugin_settings();
@@ -494,6 +553,10 @@ function shortcode( array|string $atts ): string {
     if ( ! empty( $atts['optin'] ) ) {
         foreach ( $settings['ctas'] as $c ) {
             if ( ( $c['button_type'] ?? '' ) === 'optin_form' ) {
+                $c['_form'] = $atts['form'];
+                if ( '' !== $atts['variant'] ) {
+                    $c['_variant'] = $atts['variant'];
+                }
                 return render( $c );
             }
         }
