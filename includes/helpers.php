@@ -40,6 +40,15 @@ function defaults(): array {
         // Opt-in offer variants, checked in order; first match wins, 'general' otherwise.
         // Each: ['key' => 'capital', 'post_types' => ['glosario'], 'term_ids' => [853, 876]].
         'optin_variants'         => [],
+        // Paso 1 (2.9.0). Written by config/<site>/optin.php; all off by default.
+        // Offer copy per variant key ('general' is the fallback): ['title' => '', 'text' => ''].
+        'optin_texts'            => [],
+        // Copy shared by every opt-in form; empty = keep the CTA's own value.
+        'optin_common'           => [ 'button_label' => '', 'proof' => '', 'secondary_label' => '', 'placeholder' => '' ],
+        // Sitewide notice (popup) printed in wp_footer.
+        'optin_popup'            => [ 'enabled' => false, 'threshold' => 50, 'days_closed' => 7, 'days_subscribed' => 365 ],
+        // End-of-post block: theme hook ('' = off) and the post types that get it.
+        'optin_end'              => [ 'hook' => '', 'post_types' => [ 'post' ] ],
     ];
 }
 
@@ -120,6 +129,13 @@ function sanitize( mixed $input ): array {
     }
 
     $clean['optin_variants'] = sanitize_variants( $input['optin_variants'] ?? [] );
+
+    // Keys the settings screen does not post: keep the stored value so saving
+    // the screen never wipes what config/<site>/optin.php wrote.
+    $stored = get_option( \LeanCTAs\OPTION_KEY, [] );
+    foreach ( [ 'optin_texts', 'optin_common', 'optin_popup', 'optin_end' ] as $k ) {
+        $clean[ $k ] = sanitize_optin_key( $k, array_key_exists( $k, $input ) ? $input[ $k ] : ( $stored[ $k ] ?? null ) );
+    }
 
     // CTAs.
     $valid_positions = [ 'inline', 'end', 'both', 'manual' ];
@@ -479,3 +495,80 @@ function resolve_variant(): string {
 
     return $memo;
 }
+
+/**
+ * Sanitize one of the paso-1 opt-in keys (texts, common copy, popup, end block).
+ *
+ * @param string $key   Setting key.
+ * @param mixed  $value Raw value.
+ * @return array<string, mixed>
+ */
+function sanitize_optin_key( string $key, mixed $value ): array {
+    $value = is_array( $value ) ? $value : [];
+    $def   = defaults()[ $key ];
+
+    switch ( $key ) {
+        case 'optin_texts':
+            $out = [];
+            foreach ( $value as $variant => $t ) {
+                $variant = sanitize_key( (string) $variant );
+                if ( '' !== $variant && is_array( $t ) ) {
+                    $out[ $variant ] = [
+                        'title' => sanitize_text_field( $t['title'] ?? '' ),
+                        'text'  => sanitize_text_field( $t['text'] ?? '' ),
+                    ];
+                }
+            }
+            return $out;
+        case 'optin_common':
+            $out = [];
+            foreach ( array_keys( $def ) as $k ) {
+                $out[ $k ] = sanitize_text_field( (string) ( $value[ $k ] ?? '' ) );
+            }
+            return $out;
+        case 'optin_popup':
+            return [
+                'enabled'         => ! empty( $value['enabled'] ),
+                'threshold'       => min( 95, max( 5, (int) ( $value['threshold'] ?? $def['threshold'] ) ) ),
+                'days_closed'     => max( 1, (int) ( $value['days_closed'] ?? $def['days_closed'] ) ),
+                'days_subscribed' => max( 1, (int) ( $value['days_subscribed'] ?? $def['days_subscribed'] ) ),
+            ];
+        case 'optin_end':
+            $types = array_values( array_filter( array_map( 'sanitize_key', (array) ( $value['post_types'] ?? $def['post_types'] ) ) ) );
+            return [
+                'hook'       => preg_replace( '/[^a-z0-9_]/', '', strtolower( (string) ( $value['hook'] ?? '' ) ) ),
+                'post_types' => $types ?: $def['post_types'],
+            ];
+    }
+    return $def;
+}
+
+/**
+ * Copy for an opt-in form: title/text of the variant (popup and end block
+ * only, falling back to 'general') plus the common overrides.
+ *
+ * @return array{title: string, text: string, button_label: string, proof: string, secondary_label: string}
+ */
+function optin_copy( string $form, string $variant ): array {
+    $s     = get_plugin_settings();
+    $texts = $s['optin_texts'];
+    $t     = in_array( $form, [ 'popup', 'fin_nota' ], true )
+        ? ( $texts[ $variant ] ?? $texts[ VARIANT_FALLBACK ] ?? [] )
+        : [];
+    return [ 'title' => $t['title'] ?? '', 'text' => $t['text'] ?? '' ] + wp_parse_args( $s['optin_common'], defaults()['optin_common'] );
+}
+
+/**
+ * Forms rendered on this request (lets the popup stay away from pages that
+ * already show the subscription form).
+ *
+ * @return string[]
+ */
+function rendered_forms( string $add = '' ): array {
+    static $forms = [];
+    if ( '' !== $add ) {
+        $forms[] = $add;
+    }
+    return $forms;
+}
+

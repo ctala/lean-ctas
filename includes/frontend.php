@@ -19,6 +19,8 @@ use function LeanCTAs\Helpers\get_plugin_settings;
 use function LeanCTAs\Helpers\normalize_form;
 use function LeanCTAs\Helpers\normalize_variant;
 use function LeanCTAs\Helpers\resolve_variant;
+use function LeanCTAs\Helpers\optin_copy;
+use function LeanCTAs\Helpers\rendered_forms;
 use function LeanCTAs\Captcha\widget_html as captcha_widget_html;
 use function LeanCTAs\Captcha\script_src as captcha_script_src;
 
@@ -271,19 +273,23 @@ function render( array $cta ): string {
 function render_optin( array $cta ): string {
     $settings    = get_plugin_settings();
     $accent      = esc_attr( $cta['accent_color'] ?: ( $settings['default_color'] ?? '#FF6B35' ) );
-    $title       = esc_html( $cta['title'] ?? '' );
-    $text        = esc_html( $cta['text'] ?? '' );
-    $label       = esc_html( $cta['button_label'] ?: __( 'Subscribe', 'lean-ctas' ) );
+    // Attribution: which surface this form is (popup, fin_nota, pagina_suscripcion, otro)
+    // and which offer variant the reader saw. Both travel with the signup to the webhook.
+    $form_raw    = normalize_form( (string) ( $cta['_form'] ?? '' ) );
+    $variant_raw = normalize_variant( (string) ( $cta['_variant'] ?? resolve_variant() ) );
+    rendered_forms( $form_raw );
+    $copy        = optin_copy( $form_raw, $variant_raw );
+    $title       = esc_html( $copy['title'] ?: ( $cta['title'] ?? '' ) );
+    $text        = esc_html( $copy['text'] ?: ( $cta['text'] ?? '' ) );
+    $label       = esc_html( $copy['button_label'] ?: ( $cta['button_label'] ?: __( 'Subscribe', 'lean-ctas' ) ) );
     $list_uuid   = esc_attr( $cta['optin_list_uuid'] ?? '' );  // may be "uuid1,uuid2" — handler splits it.
     $success_msg = esc_html( $cta['optin_success_msg'] ?: __( 'Check your email to confirm your subscription.', 'lean-ctas' ) );
     // Optional cross-sell checkbox (secondary list). ALWAYS unchecked by default:
     // pre-ticked consent is invalid under GDPR (Planet49) and hurts deliverability.
     $secondary_uuid  = esc_attr( $cta['optin_secondary_uuid'] ?? '' );
-    $secondary_label = $cta['optin_secondary_label'] ?? '';
-    // Attribution: which surface this form is (popup, fin_nota, otro) and which
-    // offer variant the reader saw. Both travel with the signup to the webhook.
-    $form_id = esc_attr( normalize_form( (string) ( $cta['_form'] ?? '' ) ) );
-    $variant = esc_attr( normalize_variant( (string) ( $cta['_variant'] ?? resolve_variant() ) ) );
+    $secondary_label = $copy['secondary_label'] ?: ( $cta['optin_secondary_label'] ?? '' );
+    $form_id = esc_attr( $form_raw );
+    $variant = esc_attr( $variant_raw );
     // Unique per render so popup + after-post-content instances don't collide on element IDs.
     $uid         = esc_attr( wp_unique_id( 'lc' ) );
 
@@ -344,11 +350,14 @@ function render_optin( array $cta ): string {
                . esc_html__( 'Email address', 'lean-ctas' )
                . '</label>';
         $html .= '<input type="email" id="lc_email_' . $uid . '" name="lc_email"'
-               . ' placeholder="' . esc_attr__( 'your@email.com', 'lean-ctas' ) . '"'
+               . ' placeholder="' . esc_attr( $copy['placeholder'] ?: __( 'your@email.com', 'lean-ctas' ) ) . '"'
                . ' aria-label="' . esc_attr__( 'Email address', 'lean-ctas' ) . '"'
                . ' required autocomplete="email">';
         $html .= '<button type="submit" class="lean-cta-btn">' . $label . '</button>';
         $html .= '</div>';
+        if ( $copy['proof'] ) {
+            $html .= '<p class="lean-cta-optin-proof">' . esc_html( $copy['proof'] ) . '</p>';
+        }
 
         if ( $secondary_uuid && $secondary_label ) {
             $html .= '<label class="lean-cta-optin-secondary" for="lc_sec_' . $uid . '">'
@@ -419,6 +428,7 @@ function print_styles(): void {
     .lean-cta-optin-secondary{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;font-size:.85em;color:var(--lean-text);cursor:pointer;line-height:1.4}
     .lean-cta-optin-secondary input[type=checkbox]{margin-top:2px;accent-color:var(--lean-accent);cursor:pointer}
     .lean-cta-optin-success{margin:0;font-weight:600;color:var(--lean-title);font-size:.95em}
+    .lean-cta-optin-proof{margin:6px 0 0;font-size:.78em;color:var(--lean-text)}
     .lean-cta-optin-error{margin:6px 0 0;font-size:.85em;color:#c00}
     .screen-reader-text{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
     @media(max-width:600px){.lean-cta-btn{display:block;text-align:center}.lean-cta-optin-row{flex-direction:column}.lean-cta-optin-row .lean-cta-btn{width:100%}}

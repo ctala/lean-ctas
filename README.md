@@ -159,6 +159,15 @@ Honeypot + UUID allowlist + IP rate limit stop a *lazy* bot but not a **distribu
 
 Enforced identically on **both** submission paths (REST `/lean-ctas/v1/subscribe` and the no-JS `admin_post` fallback) — a bot switching from one path to the other doesn't help it. Fails **closed**: once configured, a missing or invalid token is rejected, not silently accepted. See `includes/captcha.php` for why Turnstile was chosen over reCAPTCHA.
 
+### Sitewide notice and end-of-post block (v2.9.0+)
+
+`includes/popup.php` prints, when the site's config turns them on, a subscription notice in `wp_footer` and the opt-in block on a theme hook at the end of posts. Both use the same form as the rest of the site, with the offer variant of the page (`optin_texts`, falling back to `general`) and the shared copy in `optin_common`.
+
+- **Notice:** no overlay; bottom sheet capped at 35% of the viewport on mobile, corner card on desktop; 44×44 px close button and Esc; never moves focus. Opens at an invisible marker placed at `optin_popup.threshold`% of the post (IntersectionObserver) or on exit intent on desktop; never on a timer, never on mobile outside posts, never on a page that already shows a `pagina_suscripcion` form. Closing sets `lc_ds_cerrado` (`days_closed`); any signup sets `lc_ds_suscrito` (`days_subscribed`). Showing it writes nothing.
+- **End block:** `optin_end.hook` (e.g. `generate_after_main_content`) on `optin_end.post_types`, with `form="fin_nota"`.
+- **Exception to the family's "0 JS" rule:** the notice adds an inline script of ~1.1 KB with no third-party requests. Documented here on purpose.
+- **Configuration lives in the repo:** `config/<site>/optin.php` (`wp eval-file`, idempotent). The settings screen does not edit these keys and preserves them when saved.
+
 ### Smoke test (staging)
 
 1. Install and activate plugin on a staging WP instance.

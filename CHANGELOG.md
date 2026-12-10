@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.0] - 2026-12-10
+
+### Added
+- **Sitewide opt-in notice (popup) in the plugin** (`includes/popup.php`), replacing eco's `popup-daily-shot.php` mu-plugin. No overlay: bottom sheet capped at 35% of the viewport on mobile, corner card on desktop; 44×44 px close button and Esc; `role="region"` with an accessible name; focus is never moved. Opens when the reader passes an invisible marker placed at `optin_popup.threshold`% of the post's paragraphs (IntersectionObserver, no scroll listener), or on exit intent on desktop (fine pointer, ≥ 1024 px). Never on a timer, never on mobile outside posts, never on pages that already render a `pagina_suscripcion` form. Showing it writes nothing: closing sets `lc_ds_cerrado` (7 days) and any successful signup sets `lc_ds_suscrito` (365 days). Inline script ~1.2 KB, no third-party requests.
+- **End-of-post block** printed on a configurable theme hook (`optin_end.hook`, `post_types`) with `form="fin_nota"`, replacing GP Element 55568.
+- **Offer copy per variant** (`optin_texts`): title and text of the page's variant on the popup and the end block, falling back to `general`; shared button label, social-proof line under the button, Navegando checkbox label and email placeholder (`optin_common`).
+- All of it is off by default and set by `config/eco/optin.php`. Keys the settings screen does not post are preserved when the screen is saved.
+
 ## [2.8.1] - 2026-12-10
 
 ### Added
