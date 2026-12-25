@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.11.0] - Unreleased
+
+### Added
+- **Offers with their own list** (`optin_offers`): an opt-in form with its own Listmonk list, copy and closing message, appended to the configured post types or printed on an action. Off until `config/<site>/optin.php` sets its list UUID. First use: the weekly calls alert on eco (change `alerta-de-convocatorias`, repo `ctala/ecosistema-agents`).
+
+### Fixed
+- Signing up to another list no longer hides the sitewide notice for a year.
+
+## [2.10.0] - 2026-12-17
+
+Deployed without a commit; recovered from production on 2026-12-25.
+
+### Added
+- Per-article CTA copy and A/B test (`includes/experiments.php`, `assets/article.js`, REST `lean-ctas/v1/articles/{id}`).
+
+### Changed
+- A signup only counts as accepted with an explicit acknowledgment from the webhook or from Listmonk (19 Dec).
+
 ## [2.9.0] - 2026-12-10
 
 ### Added

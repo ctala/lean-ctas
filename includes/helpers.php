@@ -49,6 +49,8 @@ function defaults(): array {
         'optin_popup'            => [ 'enabled' => false, 'threshold' => 50, 'days_closed' => 7, 'days_subscribed' => 365 ],
         // End-of-post block: theme hook ('' = off) and the post types that get it.
         'optin_end'              => [ 'hook' => '', 'post_types' => [ 'post' ] ],
+        // Offers with their own list, copy and pages, keyed by form id.
+        'optin_offers'           => [],
     ];
 }
 
@@ -133,7 +135,7 @@ function sanitize( mixed $input ): array {
     // Keys the settings screen does not post: keep the stored value so saving
     // the screen never wipes what config/<site>/optin.php wrote.
     $stored = get_option( \LeanCTAs\OPTION_KEY, [] );
-    foreach ( [ 'optin_texts', 'optin_common', 'optin_popup', 'optin_end' ] as $k ) {
+    foreach ( [ 'optin_texts', 'optin_common', 'optin_popup', 'optin_end', 'optin_offers' ] as $k ) {
         $clean[ $k ] = sanitize_optin_key( $k, array_key_exists( $k, $input ) ? $input[ $k ] : ( $stored[ $k ] ?? null ) );
     }
 
@@ -204,6 +206,10 @@ function get_configured_optin_uuids(): array {
                 $uuids = array_merge( $uuids, parse_uuid_list( $cta['optin_secondary_uuid'] ) );
             }
         }
+    }
+
+    foreach ( $settings['optin_offers'] as $offer ) {
+        $uuids[] = $offer['list_uuid'];
     }
 
     return array_values( array_unique( $uuids ) );
@@ -440,7 +446,7 @@ function variant_keys(): array {
 /** Clamp a submitted form id to the closed list. */
 function normalize_form( string $form ): string {
     $form = sanitize_key( $form );
-    return in_array( $form, FORMS, true ) ? $form : FORM_FALLBACK;
+    return in_array( $form, FORMS, true ) || isset( get_plugin_settings()['optin_offers'][ $form ] ) ? $form : FORM_FALLBACK;
 }
 
 /** Clamp a submitted variant to the configured keys. */
@@ -539,6 +545,23 @@ function sanitize_optin_key( string $key, mixed $value ): array {
                 'hook'       => preg_replace( '/[^a-z0-9_]/', '', strtolower( (string) ( $value['hook'] ?? '' ) ) ),
                 'post_types' => $types ?: $def['post_types'],
             ];
+        case 'optin_offers':
+            $out = [];
+            foreach ( $value as $form => $o ) {
+                $form = sanitize_key( (string) $form );
+                $uuid = is_array( $o ) ? parse_uuid_list( (string) ( $o['list_uuid'] ?? '' ) ) : [];
+                // One list per offer; a form id the plugin already uses is not an offer.
+                if ( '' === $form || in_array( $form, FORMS, true ) || 1 !== count( $uuid ) ) {
+                    continue;
+                }
+                $out[ $form ] = [ 'list_uuid' => $uuid[0] ];
+                foreach ( [ 'title', 'text', 'button_label', 'proof', 'success_msg' ] as $k ) {
+                    $out[ $form ][ $k ] = sanitize_text_field( (string) ( $o[ $k ] ?? '' ) );
+                }
+                $out[ $form ]['post_types'] = array_values( array_filter( array_map( 'sanitize_key', (array) ( $o['post_types'] ?? [] ) ) ) );
+                $out[ $form ]['hook']       = preg_replace( '/[^a-z0-9_]/', '', strtolower( (string) ( $o['hook'] ?? '' ) ) );
+            }
+            return $out;
     }
     return $def;
 }
@@ -551,6 +574,11 @@ function sanitize_optin_key( string $key, mixed $value ): array {
  */
 function optin_copy( string $form, string $variant ): array {
     $s     = get_plugin_settings();
+    $offer = $s['optin_offers'][ $form ] ?? null;
+    if ( $offer ) {
+        return array_intersect_key( $offer, array_flip( [ 'title', 'text', 'button_label', 'proof' ] ) )
+            + [ 'secondary_label' => '', 'placeholder' => $s['optin_common']['placeholder'] ?? '' ];
+    }
     $texts = $s['optin_texts'];
     $t     = in_array( $form, [ 'popup', 'fin_nota' ], true )
         ? ( $texts[ $variant ] ?? $texts[ VARIANT_FALLBACK ] ?? [] )

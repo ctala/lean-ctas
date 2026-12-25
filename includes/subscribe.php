@@ -337,8 +337,8 @@ function is_rate_limited(): bool {
 /**
  * Deliver the capture. If a capture webhook (n8n) is configured, POST there —
  * the workflow handles Listmonk + GA4 Measurement Protocol + future plumbing
- * (CRM/tagging). On webhook failure (non-2xx / timeout), falls back to the
- * direct Listmonk path so a capture is never lost.
+ * (CRM/tagging). Without an explicit success acknowledgment, try the public
+ * Listmonk endpoint once. A lost acknowledgment can cause a repeat request.
  *
  * @param string        $email    Subscriber email.
  * @param array<string> $uuids    Listmonk list UUIDs.
@@ -347,7 +347,7 @@ function is_rate_limited(): bool {
  * @param string        $variant  Offer variant shown, already normalized.
  * @return true|\WP_Error
  */
-function deliver_capture( string $email, array $uuids, string $page_url = '', string $form = 'otro', string $variant = 'general' ): true|\WP_Error {
+function deliver_capture( string $email, array $uuids, string $page_url = '', string $form = 'otro', string $variant = 'general' ): bool|\WP_Error {
     $settings    = get_plugin_settings();
     $webhook_url = $settings['capture_webhook_url'] ?? '';
 
@@ -367,13 +367,16 @@ function deliver_capture( string $email, array $uuids, string $page_url = '', st
                     'client_id'  => $ga['client_id'],
                     'session_id' => $ga['session_id'],
                 ] ),
-                'timeout' => 4,
+                // Allow n8n to finish its 8 s Listmonk request before trying the fallback.
+                'timeout'     => 10,
+                'redirection' => 0,
             ]
         );
 
-        if ( ! is_wp_error( $response ) ) {
-            $code = wp_remote_retrieve_response_code( $response );
-            if ( $code >= 200 && $code < 300 ) {
+        // An HTML error page can also return HTTP 200. Only accept n8n's explicit acknowledgment.
+        if ( ! is_wp_error( $response ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) {
+            $body = json_decode( wp_remote_retrieve_body( $response ), true );
+            if ( true === ( $body['success'] ?? null ) ) {
                 return true;
             }
         }
@@ -397,7 +400,7 @@ function deliver_capture( string $email, array $uuids, string $page_url = '', st
  * @param array<string> $uuids One or more Listmonk list UUIDs.
  * @return true|\WP_Error
  */
-function send_to_listmonk( string $email, array $uuids ): true|\WP_Error {
+function send_to_listmonk( string $email, array $uuids ): bool|\WP_Error {
     $settings     = get_plugin_settings();
     $listmonk_url = $settings['listmonk_url'] ?? '';
 
@@ -417,25 +420,19 @@ function send_to_listmonk( string $email, array $uuids ): true|\WP_Error {
                 'email'      => $email,
                 'list_uuids' => array_values( $uuids ),
             ] ),
-            'timeout' => 8,
+            'timeout'     => 8,
+            'redirection' => 0,
         ]
     );
 
-    if ( is_wp_error( $response ) ) {
-        return $response;
+    // Listmonk 6.2 returns a boolean for both a pending and an existing signup.
+    // Do not treat redirects, errors, or an HTML proxy page as an accepted request.
+    if ( ! is_wp_error( $response ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) {
+        $body = json_decode( wp_remote_retrieve_body( $response ), true );
+        if ( is_bool( $body['data']['has_optin'] ?? null ) ) {
+            return true;
+        }
     }
 
-    $code = wp_remote_retrieve_response_code( $response );
-
-    // Listmonk public endpoint returns 200 on success.
-    // It may return 400 for already-subscribed (double opt-in resends confirm email).
-    // Treat both as success from the user's perspective.
-    if ( $code >= 200 && $code < 500 ) {
-        return true;
-    }
-
-    $body    = json_decode( wp_remote_retrieve_body( $response ), true );
-    $message = $body['message'] ?? sprintf( __( 'Listmonk returned HTTP %d.', 'lean-ctas' ), $code );
-
-    return new \WP_Error( 'listmonk_error', $message );
+    return new \WP_Error( 'listmonk_error', __( 'Could not process your subscription. Please try again.', 'lean-ctas' ) );
 }
