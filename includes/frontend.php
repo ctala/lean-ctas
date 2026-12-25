@@ -77,6 +77,11 @@ function inject( string $content ): string {
         return $content;
     }
 
+    $custom = \LeanCTAs\Experiments\inject( $content, $cta, (int) $settings['insert_after_paragraph'] );
+    if ( null !== $custom ) {
+        return $custom;
+    }
+
     $html = render( $cta );
 
     return match ( $position ) {
