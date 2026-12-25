@@ -115,6 +115,7 @@ function render_offer( string $form, array $offer ): string {
         'button_type'       => 'optin_form',
         'optin_list_uuid'   => $offer['list_uuid'],
         'optin_success_msg' => $offer['success_msg'],
+        '_extras'           => $offer['extras'],
     ] + cta_defaults() );
 }
 
@@ -317,8 +318,10 @@ function render_optin( array $cta ): string {
     $success_msg = esc_html( $cta['optin_success_msg'] ?: __( 'Check your email to confirm your subscription.', 'lean-ctas' ) );
     // Optional cross-sell checkbox (secondary list). ALWAYS unchecked by default:
     // pre-ticked consent is invalid under GDPR (Planet49) and hurts deliverability.
-    $secondary_uuid  = esc_attr( $cta['optin_secondary_uuid'] ?? '' );
-    $secondary_label = $copy['secondary_label'] ?: ( $cta['optin_secondary_label'] ?? '' );
+    $extras = $cta['_extras'] ?? [ [
+        'list_uuid' => $cta['optin_secondary_uuid'] ?? '',
+        'label'     => $copy['secondary_label'] ?: ( $cta['optin_secondary_label'] ?? '' ),
+    ] ];
     $form_id = esc_attr( $form_raw );
     $variant = esc_attr( $variant_raw );
     // Unique per render so popup + after-post-content instances don't collide on element IDs.
@@ -390,11 +393,15 @@ function render_optin( array $cta ): string {
             $html .= '<p class="lean-cta-optin-proof">' . esc_html( $copy['proof'] ) . '</p>';
         }
 
-        if ( $secondary_uuid && $secondary_label ) {
-            $html .= '<label class="lean-cta-optin-secondary" for="lc_sec_' . $uid . '">'
-                   . '<input type="checkbox" id="lc_sec_' . $uid . '" name="lc_secondary" value="' . $secondary_uuid . '">'
-                   . '<span>' . esc_html( $secondary_label ) . '</span>'
-                   . '</label>';
+        foreach ( $extras as $i => $extra ) {
+            if ( ! $extra['list_uuid'] || ! $extra['label'] ) {
+                continue;
+            }
+            $sec_id = 'lc_sec_' . $uid . ( $i ? '_' . $i : '' );
+            $html  .= '<label class="lean-cta-optin-secondary" for="' . $sec_id . '">'
+                    . '<input type="checkbox" id="' . $sec_id . '" name="lc_secondary[]" value="' . esc_attr( $extra['list_uuid'] ) . '">'
+                    . '<span>' . ( ! empty( $extra['name'] ) ? '<strong>' . esc_html( $extra['name'] ) . '</strong> ' : '' ) . esc_html( $extra['label'] ) . '</span>'
+                    . '</label>';
         }
 
         if ( 'err' === $done ) {
@@ -528,8 +535,8 @@ function print_styles(): void {
         e.preventDefault();
         var em=f.querySelector('[name=lc_email]'),btn=f.querySelector('[type=submit]');
         if(!em||!em.value)return;
-        var L=f.dataset.list,sec=f.querySelector('[name=lc_secondary]');
-        if(sec&&sec.checked)L+=','+sec.value;
+        var L=f.dataset.list;
+        f.querySelectorAll('[name="lc_secondary[]"]:checked').forEach(function(s){L+=','+s.value});
         btn.disabled=true;
         token(f).then(function(cf){
             fetch(U,{method:'POST',headers:{'Content-Type':'application/json'},
@@ -542,7 +549,7 @@ function print_styles(): void {
                     (f.dataset.success||'Check your email to confirm.')+
                 '</p>';
                 // Notify listeners (e.g. the sitewide popup auto-closes on this).
-                document.dispatchEvent(new CustomEvent('leanctas:subscribed',{detail:{list:f.dataset.list}}));
+                document.dispatchEvent(new CustomEvent('leanctas:subscribed',{detail:{list:L}}));
                 }else{fail(f,btn)}
             })
             .catch(function(){btn.disabled=false;f.submit()});

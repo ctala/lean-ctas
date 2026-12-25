@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.12.0] - 2026-12-25
+
+### Added
+- An offer can show other lists to tick (`extras`), never ticked beforehand. On eco: Daily Shot and Navegando in the calls form.
+
+### Changed
+- `lc_secondary` accepts several values. The sitewide notice hides after a signup that includes its list, from any form.
+
 ## [2.11.1] - 2026-12-25
 
 ### Changed
