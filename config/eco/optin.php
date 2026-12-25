@@ -3,7 +3,7 @@
  * Ecosistema Startup — opt-in configuration (source of truth).
  *
  * Applies ONLY the opt-in keys of lean_ctas_settings (optin_variants, optin_texts,
- * optin_common, optin_popup, optin_end); CTAs (CAR kit blocks,
+ * optin_common, optin_popup, optin_end, optin_offers); CTAs (CAR kit blocks,
  * convocatorias, the optin_form entry) and credentials are left untouched.
  * Idempotent: running it twice leaves the option identical.
  *
@@ -49,8 +49,25 @@ $popup = [ 'enabled' => true, 'threshold' => 50, 'days_closed' => 7, 'days_subsc
 // End-of-post block: same hook and post type as GP Element 55568 (post:post).
 $end = [ 'hook' => 'generate_after_main_content', 'post_types' => [ 'post' ] ];
 
+// Weekly calls alert: its own Listmonk list (confirmed opt-in). Copy approved by
+// Cristian on 2026-12-25 (change alerta-de-convocatorias, repo ctala/ecosistema-agents).
+// The list is created in Listmonk first; without its UUID the offer stays off.
+$offers = [
+    'convocatorias' => [
+        'list_uuid'    => '',
+        'title'        => 'Convocatorias para tu startup, los martes',
+        'text'         => 'Las nuevas y las que están por cerrar, con país, fecha de cierre y enlace a cada una.',
+        'button_label' => 'Quiero recibirlas',
+        'proof'        => 'Gratis · Te das de baja con un clic',
+        'success_msg'  => 'Falta un paso: abre el correo que te enviamos y confirma. Sin eso no podemos escribirte.',
+        'post_types'   => [ 'convocatoria' ],
+        // Section and country pages.
+        'page_ids'     => [ 63498, 68264, 68263, 68262, 68261, 144211, 144212 ],
+    ],
+];
+
 $option = get_option( LeanCTAs\OPTION_KEY, [] );
-$keys   = [ 'optin_variants', 'optin_texts', 'optin_common', 'optin_popup', 'optin_end' ];
+$keys   = [ 'optin_variants', 'optin_texts', 'optin_common', 'optin_popup', 'optin_end', 'optin_offers' ];
 $before = wp_json_encode( array_intersect_key( $option, array_flip( $keys ) ) );
 
 $option['optin_variants'] = LeanCTAs\Helpers\sanitize_variants( $variants );
@@ -58,6 +75,7 @@ $option['optin_texts']    = LeanCTAs\Helpers\sanitize_optin_key( 'optin_texts', 
 $option['optin_common']   = LeanCTAs\Helpers\sanitize_optin_key( 'optin_common', $common );
 $option['optin_popup']    = LeanCTAs\Helpers\sanitize_optin_key( 'optin_popup', $popup );
 $option['optin_end']      = LeanCTAs\Helpers\sanitize_optin_key( 'optin_end', $end );
+$option['optin_offers']   = LeanCTAs\Helpers\sanitize_optin_key( 'optin_offers', $offers );
 
 $after = wp_json_encode( array_intersect_key( $option, array_flip( $keys ) ) );
 if ( $after === $before ) {

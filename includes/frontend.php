@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
+use function LeanCTAs\Helpers\cta_defaults;
 use function LeanCTAs\Helpers\get_plugin_settings;
 use function LeanCTAs\Helpers\normalize_form;
 use function LeanCTAs\Helpers\normalize_variant;
@@ -90,6 +91,38 @@ function inject( string $content ): string {
         'both'   => insert_after_paragraph( $content, $html, $settings['insert_after_paragraph'] ) . $html,
         default  => $content . $html,
     };
+}
+
+// After leanautolinks (999), before the inline CTAs (1001).
+add_filter( 'the_content', __NAMESPACE__ . '\\inject_offer', 1000 );
+
+/**
+ * Append the opt-in form of the offer configured for this page, if any.
+ */
+function inject_offer( string $content ): string {
+    if ( is_admin() || is_feed() || ! in_the_loop() || ! is_main_query() || ! is_singular() ) {
+        return $content;
+    }
+    $settings = get_plugin_settings();
+    if ( empty( $settings['enabled'] ) ) {
+        return $content;
+    }
+    foreach ( $settings['optin_offers'] as $form => $offer ) {
+        if ( in_array( (string) get_post_type(), $offer['post_types'], true ) || in_array( (int) get_the_ID(), $offer['page_ids'], true ) ) {
+            return $content . render_offer( (string) $form, $offer );
+        }
+    }
+    return $content;
+}
+
+/** The opt-in form of an offer: its own list, copy and closing message. */
+function render_offer( string $form, array $offer ): string {
+    return render_optin( [
+        '_form'             => $form,
+        'button_type'       => 'optin_form',
+        'optin_list_uuid'   => $offer['list_uuid'],
+        'optin_success_msg' => $offer['success_msg'],
+    ] + cta_defaults() );
 }
 
 /* ─────────────────────────────────────────────

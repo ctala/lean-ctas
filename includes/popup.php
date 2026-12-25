@@ -114,7 +114,7 @@ function has(n){return new RegExp('(^|; )'+n+'=').test(d.cookie)}
 function set(n,days){d.cookie=n+'=1;max-age='+days*86400+';path=/;SameSite=Lax'}
 function hide(){b.hidden=true}
 function close(){hide();set('lc_ds_cerrado',c[1])}
-d.addEventListener('leanctas:subscribed',function(){set('lc_ds_suscrito',c[2]);if(o&&!b.hidden)setTimeout(hide,2500);o=1});
+d.addEventListener('leanctas:subscribed',function(e){var f=b.querySelector('form');if(f&&e.detail.list!==f.dataset.list)return;set('lc_ds_suscrito',c[2]);if(o&&!b.hidden)setTimeout(hide,2500);o=1});
 if(has('lc_ds_cerrado')||has('lc_ds_suscrito'))return;
 function show(){if(o)return;o=1;b.hidden=false;if(io)io.disconnect()}
 b.querySelector('.lc-ds-x').addEventListener('click',close);
