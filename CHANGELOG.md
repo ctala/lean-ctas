@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.11.0] - Unreleased
 
 ### Added
-- **Offers with their own list** (`optin_offers`): an opt-in form with its own Listmonk list, copy and closing message, appended to the configured post types and pages. Off until `config/<site>/optin.php` sets its list UUID. First use: the weekly calls alert on eco (change `alerta-de-convocatorias`, repo `ctala/ecosistema-agents`).
+- **Offers with their own list** (`optin_offers`): an opt-in form with its own Listmonk list, copy and closing message, appended to the configured post types or printed on an action. Off until `config/<site>/optin.php` sets its list UUID. First use: the weekly calls alert on eco (change `alerta-de-convocatorias`, repo `ctala/ecosistema-agents`).
 
 ### Fixed
 - Signing up to another list no longer hides the sitewide notice for a year.

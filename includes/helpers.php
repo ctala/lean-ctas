@@ -559,7 +559,7 @@ function sanitize_optin_key( string $key, mixed $value ): array {
                     $out[ $form ][ $k ] = sanitize_text_field( (string) ( $o[ $k ] ?? '' ) );
                 }
                 $out[ $form ]['post_types'] = array_values( array_filter( array_map( 'sanitize_key', (array) ( $o['post_types'] ?? [] ) ) ) );
-                $out[ $form ]['page_ids']   = array_values( array_filter( array_map( 'absint', (array) ( $o['page_ids'] ?? [] ) ) ) );
+                $out[ $form ]['hook']       = preg_replace( '/[^a-z0-9_]/', '', strtolower( (string) ( $o['hook'] ?? '' ) ) );
             }
             return $out;
     }

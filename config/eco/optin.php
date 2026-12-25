@@ -51,18 +51,18 @@ $end = [ 'hook' => 'generate_after_main_content', 'post_types' => [ 'post' ] ];
 
 // Weekly calls alert: its own Listmonk list (confirmed opt-in). Copy approved by
 // Cristian on 2026-12-25 (change alerta-de-convocatorias, repo ctala/ecosistema-agents).
-// The list is created in Listmonk first; without its UUID the offer stays off.
+// Listmonk list 23 (public, double opt-in).
 $offers = [
     'convocatorias' => [
-        'list_uuid'    => '',
+        'list_uuid'    => 'b1d635ee-1949-4a8e-a0ee-48b8bba95f4a',
         'title'        => 'Convocatorias para tu startup, los martes',
         'text'         => 'Las nuevas y las que están por cerrar, con país, fecha de cierre y enlace a cada una.',
         'button_label' => 'Quiero recibirlas',
         'proof'        => 'Gratis · Te das de baja con un clic',
         'success_msg'  => 'Falta un paso: abre el correo que te enviamos y confirma. Sin eso no podemos escribirte.',
         'post_types'   => [ 'convocatoria' ],
-        // Section and country pages.
-        'page_ids'     => [ 63498, 68264, 68263, 68262, 68261, 144211, 144212 ],
+        // Section and country pages (ecosistema-convocatorias 1.10.0).
+        'hook'         => 'eco_conv_after_list',
     ],
 ];
 

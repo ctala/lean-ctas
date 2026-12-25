@@ -23,9 +23,12 @@ $daily = '11111111-1111-4111-a111-111111111111';
 $calls = '22222222-2222-4222-8222-222222222222';
 $note  = wp_insert_post( [ 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Nota', 'post_content' => '<p>Uno</p><p>Dos</p>' ] );
 $call  = wp_insert_post( [ 'post_type' => 'convocatoria', 'post_status' => 'publish', 'post_title' => 'Fondo', 'post_content' => '<p>Uno</p><p>Dos</p>' ] );
-$hub   = wp_insert_post( [ 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Sección', 'post_content' => '<p>Lista</p>' ] );
+update_post_meta( $call, 'conv_status', 'abierta' );
+update_post_meta( $call, 'conv_fecha_cierre', gmdate( 'Y-m-d', time() + 30 * DAY_IN_SECONDS ) );
+wp_set_object_terms( $call, 'abierta', 'conv-estado' );
+$hub   = wp_insert_post( [ 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Chile', 'post_content' => '[convocatorias_pais pais="Chile" en="en Chile"]' ] );
 $other = wp_insert_post( [ 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Otra', 'post_content' => '<p>Otra</p>' ] );
-$offer = [ 'list_uuid' => $calls, 'title' => 'Título <b>x</b>', 'text' => 'Texto', 'button_label' => 'Quiero recibirlas', 'proof' => 'Gratis', 'success_msg' => 'Falta un paso', 'post_types' => [ 'convocatoria' ], 'page_ids' => [ $hub ] ];
+$offer = [ 'list_uuid' => $calls, 'title' => 'Título <b>x</b>', 'text' => 'Texto', 'button_label' => 'Quiero recibirlas', 'proof' => 'Gratis', 'success_msg' => 'Falta un paso', 'post_types' => [ 'convocatoria' ], 'hook' => 'eco_conv_after_list' ];
 $base  = [
     'enabled'      => true,
     'post_types'   => [ 'post', 'convocatoria' ],
@@ -41,7 +44,7 @@ $clean = fn( string $h ): string => preg_replace( '/lc\d+|lc_(email|hp|sec)_\w+/
 $save( $base );
 $before = [ $page( $note ), $page( $other ), $page( $call ) ];
 $check( str_contains( $before[0], $form( 'popup' ) ), 'the daily notice renders' );
-$check( ! str_contains( $before[2], 'convocatorias"' ), 'no offer configured, no offer form' );
+$check( ! str_contains( $before[2], $form( 'convocatorias' ) ), 'no offer configured, no offer form' );
 $check( ! in_array( $calls, get_configured_optin_uuids(), true ), 'the list is refused until configured' );
 
 $save( $base + [ 'optin_offers' => sanitize_optin_key( 'optin_offers', [ 'convocatorias' => $offer, 'popup' => $offer, 'sin_lista' => [ 'list_uuid' => '' ] + $offer ] ) ] );
@@ -51,9 +54,12 @@ $check( 'convocatorias' === normalize_form( 'convocatorias' ) && 'otro' === norm
 $check( 'Lo leen miles' === optin_copy( 'popup', 'general' )['proof'] && 'Gratis' === optin_copy( 'convocatorias', 'general' )['proof'], 'each form keeps its own copy' );
 
 $after = [ $page( $note ), $page( $other ) ];
+$list  = wp_remote_retrieve_body( wp_remote_get( 'http://web/?post_type=convocatoria', [ 'headers' => [ 'Host' => 'localhost:8099' ] ] ) );
+$check( str_contains( $list, 'post-type-archive-convocatoria' ) && str_contains( $list, 'eco-conv-archive' ), 'the archive is the one of the plugin' );
+$check( str_contains( $list, "new CustomEvent('leanctas:subscribed'" ), 'the archive carries the script of the form' );
 $check( $clean( $after[0] ) === $clean( $before[0] ) && $clean( $after[1] ) === $clean( $before[1] ), 'notes and other pages do not change' );
-foreach ( [ $call, $hub ] as $id ) {
-    $html = $page( $id );
+foreach ( [ $call, $hub, 0 ] as $id ) {
+    $html = $id ? $page( $id ) : $list;
     $check( 1 === substr_count( $html, $form( 'convocatorias' ) ), 'one offer form' );
     preg_match( '~<form[^>]*data-form="convocatorias".*?</form>~s', $html, $m );
     $check( str_contains( $m[0], 'data-list="' . $calls . '"' ) && ! str_contains( $m[0], $daily ), 'only its own list' );
