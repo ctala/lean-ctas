@@ -28,7 +28,7 @@ update_post_meta( $call, 'conv_fecha_cierre', gmdate( 'Y-m-d', time() + 30 * DAY
 wp_set_object_terms( $call, 'abierta', 'conv-estado' );
 $hub   = wp_insert_post( [ 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Chile', 'post_content' => '[convocatorias_pais pais="Chile" en="en Chile"]' ] );
 $other = wp_insert_post( [ 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Otra', 'post_content' => '<p>Otra</p>' ] );
-$offer = [ 'list_uuid' => $calls, 'title' => 'Título <b>x</b>', 'text' => 'Texto', 'button_label' => 'Quiero recibirlas', 'proof' => 'Gratis', 'success_msg' => 'Falta un paso', 'post_types' => [ 'convocatoria' ], 'hook' => 'eco_conv_after_list' ];
+$offer = [ 'list_uuid' => $calls, 'title' => 'Título <b>x</b>', 'text' => 'Texto', 'button_label' => 'Quiero recibirlas', 'proof' => 'Gratis', 'success_msg' => 'Falta un paso', 'hook' => 'eco_conv_alert_slot' ];
 $base  = [
     'enabled'      => true,
     'post_types'   => [ 'post', 'convocatoria' ],

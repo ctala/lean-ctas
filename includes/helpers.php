@@ -49,7 +49,7 @@ function defaults(): array {
         'optin_popup'            => [ 'enabled' => false, 'threshold' => 50, 'days_closed' => 7, 'days_subscribed' => 365 ],
         // End-of-post block: theme hook ('' = off) and the post types that get it.
         'optin_end'              => [ 'hook' => '', 'post_types' => [ 'post' ] ],
-        // Offers with their own list, copy and pages, keyed by form id.
+        // Offers with their own list, copy and pages, keyed by form id. Each prints on an action.
         'optin_offers'           => [],
     ];
 }
@@ -550,16 +550,15 @@ function sanitize_optin_key( string $key, mixed $value ): array {
             foreach ( $value as $form => $o ) {
                 $form = sanitize_key( (string) $form );
                 $uuid = is_array( $o ) ? parse_uuid_list( (string) ( $o['list_uuid'] ?? '' ) ) : [];
-                // One list per offer; a form id the plugin already uses is not an offer.
-                if ( '' === $form || in_array( $form, FORMS, true ) || 1 !== count( $uuid ) ) {
+                $hook = is_array( $o ) ? preg_replace( '/[^a-z0-9_]/', '', strtolower( (string) ( $o['hook'] ?? '' ) ) ) : '';
+                // One list and one place per offer; a form id the plugin already uses is not an offer.
+                if ( '' === $form || '' === $hook || in_array( $form, FORMS, true ) || 1 !== count( $uuid ) ) {
                     continue;
                 }
-                $out[ $form ] = [ 'list_uuid' => $uuid[0] ];
+                $out[ $form ] = [ 'list_uuid' => $uuid[0], 'hook' => $hook ];
                 foreach ( [ 'title', 'text', 'button_label', 'proof', 'success_msg' ] as $k ) {
                     $out[ $form ][ $k ] = sanitize_text_field( (string) ( $o[ $k ] ?? '' ) );
                 }
-                $out[ $form ]['post_types'] = array_values( array_filter( array_map( 'sanitize_key', (array) ( $o['post_types'] ?? [] ) ) ) );
-                $out[ $form ]['hook']       = preg_replace( '/[^a-z0-9_]/', '', strtolower( (string) ( $o['hook'] ?? '' ) ) );
             }
             return $out;
     }

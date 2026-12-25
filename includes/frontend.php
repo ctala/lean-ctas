@@ -93,42 +93,18 @@ function inject( string $content ): string {
     };
 }
 
-// After leanautolinks (999), before the inline CTAs (1001).
-add_filter( 'the_content', __NAMESPACE__ . '\\inject_offer', 1000 );
-
-/**
- * Append the opt-in form of the offer configured for this post type, if any.
- */
-function inject_offer( string $content ): string {
-    if ( is_admin() || is_feed() || ! in_the_loop() || ! is_main_query() || ! is_singular() ) {
-        return $content;
-    }
-    $settings = get_plugin_settings();
-    if ( empty( $settings['enabled'] ) ) {
-        return $content;
-    }
-    foreach ( $settings['optin_offers'] as $form => $offer ) {
-        if ( in_array( (string) get_post_type(), $offer['post_types'], true ) ) {
-            return $content . render_offer( (string) $form, $offer );
-        }
-    }
-    return $content;
-}
-
 add_action( 'init', __NAMESPACE__ . '\\hook_offers' );
 
-/** Print each offer where its action fires, for lists that are not a post. */
+/** Print each offer where its action fires. */
 function hook_offers(): void {
     $settings = get_plugin_settings();
     if ( empty( $settings['enabled'] ) ) {
         return;
     }
     foreach ( $settings['optin_offers'] as $form => $offer ) {
-        if ( '' !== $offer['hook'] ) {
-            add_action( $offer['hook'], static function () use ( $form, $offer ): void {
-                echo render_offer( (string) $form, $offer ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in render_optin.
-            } );
-        }
+        add_action( $offer['hook'], static function () use ( $form, $offer ): void {
+            echo render_offer( (string) $form, $offer ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in render_optin.
+        } );
     }
 }
 
