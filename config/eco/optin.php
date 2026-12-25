@@ -60,9 +60,8 @@ $offers = [
         'button_label' => 'Quiero recibirlas',
         'proof'        => 'Gratis · Te das de baja con un clic',
         'success_msg'  => 'Falta un paso: abre el correo que te enviamos y confirma. Sin eso no podemos escribirte.',
-        'post_types'   => [ 'convocatoria' ],
-        // Section and country pages (ecosistema-convocatorias 1.10.0).
-        'hook'         => 'eco_conv_after_list',
+        // Section, calls and country pages (ecosistema-convocatorias 1.10.1).
+        'hook'         => 'eco_conv_alert_slot',
     ],
 ];
 
