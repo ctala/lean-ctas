@@ -21,6 +21,7 @@ $check = function ( bool $ok, string $name ) use ( &$n ): void {
 };
 $daily = '11111111-1111-4111-a111-111111111111';
 $calls = '22222222-2222-4222-8222-222222222222';
+$week  = '33333333-3333-4333-8333-333333333333';
 $note  = wp_insert_post( [ 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Nota', 'post_content' => '<p>Uno</p><p>Dos</p>' ] );
 $call  = wp_insert_post( [ 'post_type' => 'convocatoria', 'post_status' => 'publish', 'post_title' => 'Fondo', 'post_content' => '<p>Uno</p><p>Dos</p>' ] );
 update_post_meta( $call, 'conv_status', 'abierta' );
@@ -28,7 +29,7 @@ update_post_meta( $call, 'conv_fecha_cierre', gmdate( 'Y-m-d', time() + 30 * DAY
 wp_set_object_terms( $call, 'abierta', 'conv-estado' );
 $hub   = wp_insert_post( [ 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Chile', 'post_content' => '[convocatorias_pais pais="Chile" en="en Chile"]' ] );
 $other = wp_insert_post( [ 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Otra', 'post_content' => '<p>Otra</p>' ] );
-$offer = [ 'list_uuid' => $calls, 'title' => 'Título <b>x</b>', 'text' => 'Texto', 'button_label' => 'Quiero recibirlas', 'proof' => 'Gratis', 'success_msg' => 'Falta un paso', 'hook' => 'eco_conv_alert_slot' ];
+$offer = [ 'list_uuid' => $calls, 'title' => 'Título <b>x</b>', 'text' => 'Texto', 'button_label' => 'Quiero recibirlas', 'proof' => 'Gratis', 'success_msg' => 'Falta un paso', 'hook' => 'eco_conv_alert_slot', 'extras' => [ [ 'list_uuid' => $daily, 'label' => 'También el diario' ], [ 'list_uuid' => $week, 'label' => 'También el semanal <i>x</i>' ], [ 'list_uuid' => 'mala', 'label' => 'No sale' ] ] ];
 $base  = [
     'enabled'      => true,
     'post_types'   => [ 'post', 'convocatoria' ],
@@ -62,8 +63,11 @@ foreach ( [ $call, $hub, 0 ] as $id ) {
     $html = $id ? $page( $id ) : $list;
     $check( 1 === substr_count( $html, $form( 'convocatorias' ) ), 'one offer form' );
     preg_match( '~<form[^>]*data-form="convocatorias".*?</form>~s', $html, $m );
-    $check( str_contains( $m[0], 'data-list="' . $calls . '"' ) && ! str_contains( $m[0], $daily ), 'only its own list' );
-    $check( ! str_contains( $m[0], 'lc_secondary' ) && ! str_contains( $m[0], 'Lo leen miles' ), 'nothing from the daily offer' );
+    $check( str_contains( $m[0], 'data-list="' . $calls . '"' ) && str_contains( $m[0], 'name="lc_list" value="' . $calls . '"' ), 'only its own list by default' );
+    $check( ! str_contains( $m[0], 'También Navegando' ) && ! str_contains( $m[0], 'Lo leen miles' ), 'nothing from the daily offer' );
+    preg_match_all( '~<input type="checkbox"[^>]*>~', $m[0], $boxes );
+    $check( 2 === count( $boxes[0] ) && ! str_contains( implode( $boxes[0] ), 'checked' ), 'two boxes, neither ticked' );
+    $check( str_contains( $boxes[0][0], $daily ) && str_contains( $boxes[0][1], $week ) && ! str_contains( $m[0], '<i>' ), 'each box with its list' );
     $check( str_contains( $m[0], 'data-success="Falta un paso"' ) && ! str_contains( $html, 'Título <b>' ), 'closing message, no markup in the title' );
     $check( 1 === substr_count( $html, $form( 'popup' ) ), 'the daily notice stays' );
 }
@@ -81,6 +85,9 @@ $post = function ( string $uuid ): WP_REST_Response {
 };
 $check( ! empty( $post( $calls )->get_data()['success'] ), 'a signup is accepted' );
 $check( [ $calls ] === $sent[0][1]['list_uuids'] && 'convocatorias' === $sent[0][1]['form'], 'it travels with its list and form' );
+$post( "$calls,$daily,$week" );
+$check( [ $calls, $daily, $week ] === $sent[1][1]['list_uuids'], 'the ticked lists travel together' );
 $post( '99999999-9999-4999-8999-999999999999' );
-$check( 1 === count( $sent ), 'an unknown list never leaves the site' );
+$post( "$calls,99999999-9999-4999-8999-999999999999" );
+$check( 2 === count( $sent ), 'an unknown list never leaves the site' );
 echo "OK $n\n";

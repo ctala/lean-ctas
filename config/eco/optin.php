@@ -60,6 +60,18 @@ $offers = [
         'button_label' => 'Quiero recibirlas',
         'proof'        => 'Gratis · Te das de baja con un clic',
         'success_msg'  => 'Falta un paso: abre el correo que te enviamos y confirma. Sin eso no podemos escribirte.',
+        'extras'       => [
+            [
+                'list_uuid' => '2c6f425d-96d9-47b6-bc7b-761dd04e185f', // Daily Shot.
+                'name'      => 'Suma el Daily Shot, cada mañana.',
+                'label'     => 'Quién levantó capital, quién compró a quién y qué se lanzó. En español y en 2 minutos.',
+            ],
+            [
+                'list_uuid' => '2bef0687-a63d-4717-aa4e-8389cf8dcebb', // Navegando Sin Un Mapa.
+                'name'      => 'Suma Navegando Sin Un Mapa, los lunes.',
+                'label'     => 'Cristian Tala vendió su startup y ahora construye con agentes de IA. Cuenta qué le funcionó, qué le salió mal y te deja algo para aplicar esa semana.',
+            ],
+        ],
         // Section, calls and country pages (ecosistema-convocatorias 1.10.1).
         'hook'         => 'eco_conv_alert_slot',
     ],

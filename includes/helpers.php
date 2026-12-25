@@ -210,6 +210,7 @@ function get_configured_optin_uuids(): array {
 
     foreach ( $settings['optin_offers'] as $offer ) {
         $uuids[] = $offer['list_uuid'];
+        $uuids   = array_merge( $uuids, array_column( $offer['extras'], 'list_uuid' ) );
     }
 
     return array_values( array_unique( $uuids ) );
@@ -552,10 +553,19 @@ function sanitize_optin_key( string $key, mixed $value ): array {
                 $uuid = is_array( $o ) ? parse_uuid_list( (string) ( $o['list_uuid'] ?? '' ) ) : [];
                 $hook = is_array( $o ) ? preg_replace( '/[^a-z0-9_]/', '', strtolower( (string) ( $o['hook'] ?? '' ) ) ) : '';
                 // One list and one place per offer; a form id the plugin already uses is not an offer.
-                if ( '' === $form || '' === $hook || in_array( $form, FORMS, true ) || 1 !== count( $uuid ) ) {
+                if ( '' === $form || '' === $hook || in_array( $form, FORMS, true ) || 1 !== count( $uuid ) || ! wp_is_uuid( $uuid[0] ) ) {
                     continue;
                 }
                 $out[ $form ] = [ 'list_uuid' => $uuid[0], 'hook' => $hook ];
+                // Other lists the reader can tick. Never ticked beforehand.
+                $extras = [];
+                foreach ( (array) ( $o['extras'] ?? [] ) as $extra ) {
+                    $extra_uuid = is_array( $extra ) ? parse_uuid_list( (string) ( $extra['list_uuid'] ?? '' ) ) : [];
+                    if ( 1 === count( $extra_uuid ) && wp_is_uuid( $extra_uuid[0] ) ) {
+                        $extras[] = [ 'list_uuid' => $extra_uuid[0], 'name' => sanitize_text_field( (string) ( $extra['name'] ?? '' ) ), 'label' => sanitize_text_field( (string) ( $extra['label'] ?? '' ) ) ];
+                    }
+                }
+                $out[ $form ]['extras'] = $extras;
                 foreach ( [ 'title', 'text', 'button_label', 'proof', 'success_msg' ] as $k ) {
                     $out[ $form ][ $k ] = sanitize_text_field( (string) ( $o[ $k ] ?? '' ) );
                 }
