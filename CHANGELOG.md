@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.11.0] - Unreleased
+## [2.11.0] - 2026-12-25
 
 ### Added
 - **Offers with their own list** (`optin_offers`): an opt-in form with its own Listmonk list, copy and closing message, appended to the configured post types or printed on an action. Off until `config/<site>/optin.php` sets its list UUID. First use: the weekly calls alert on eco (change `alerta-de-convocatorias`, repo `ctala/ecosistema-agents`).
